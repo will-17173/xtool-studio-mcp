@@ -1,5 +1,7 @@
 # xTool Studio MCP
 
+[![M8ven Verified](https://m8ven.ai/badge/mcp/will-17173-xtool-studio-mcp-ypnyqq?variant=verified&v=4aaf0084f0c99ed195c178f09a19c65c)](https://m8ven.ai/mcp/will-17173-xtool-studio-mcp-ypnyqq?s=readme)
+
 本地 MCP 服务，连接 Codex 等客户端与 xTool Studio。可将 DXF 或 SVG 转成 XCS 工程，检查和修订本地工程，以及操作正在运行的 Studio。Windows 桌面功能已在 Studio 1.9.11 验证，macOS 桌面适配仍待实机验证。
 
 A local MCP server that connects Codex and other MCP clients to xTool Studio. Convert DXF or SVG to XCS, inspect and revise saved projects, and work with the running Studio editor. Windows desktop features were tested with Studio 1.9.11. The macOS adapter awaits testing on a Mac.
