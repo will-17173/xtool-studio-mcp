@@ -123,7 +123,8 @@ export function svgToDesign(svg: string, options: SvgImportOptions = {}): Design
           y: num(a.y),
           width: num(a.width),
           height: num(a.height),
-          ...(a.rx ? { rx: num(a.rx) } : {})
+          ...(a.rx && a.rx !== "auto" ? { rx: num(a.rx) } : {}),
+          ...(a.ry && a.ry !== "auto" ? { ry: num(a.ry) } : {})
         });
         break;
       case "circle":
