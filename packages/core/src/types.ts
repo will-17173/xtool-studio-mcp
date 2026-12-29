@@ -21,6 +21,8 @@ export interface Machine {
   laser_power_w: number[];
   /** Module wattage used when generating a project without a module selection. */
   default_laser_power_w?: number;
+  /** Studio processing type for filled engraving, where it differs from COLOR_FILL_ENGRAVE. */
+  engrave_processing_type?: "FILL_VECTOR_ENGRAVING";
   /** Null for machines with no fixed engraving bed (e.g. handheld welders). */
   work_area_mm: { width: number; height: number } | null;
   max_pass_through_thickness_mm: number | null;
