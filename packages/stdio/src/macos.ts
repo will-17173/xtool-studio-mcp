@@ -171,7 +171,7 @@ function run(argv) {
         return { processId: pid, title: read(function () { return window.name(); }), version: version };
       }) });
   }
-  if (!proc || events.UIElementsEnabled() !== true) throw new Error("Allow the MCP host to control System Events and grant it Accessibility access in macOS System Settings.");
+  if (!proc || events.uiElementsEnabled() !== true) throw new Error("Allow the MCP host to control System Events and grant it Accessibility access in macOS System Settings.");
   function readDocuments() {
     var output = [];
     proc.windows().forEach(function (window) {
