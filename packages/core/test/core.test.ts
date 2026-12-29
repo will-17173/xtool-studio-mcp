@@ -142,6 +142,22 @@ describe("extId targeting", () => {
   });
 });
 
+describe("engrave processing type", () => {
+  it("uses FILL_VECTOR_ENGRAVING on M2 and COLOR_FILL_ENGRAVE elsewhere", () => {
+    const design = svgToDesign('<svg><rect width="20" height="10"/></svg>', {
+      defaultOp: { type: "engrave", power_pct: 20, speed_mm_s: 200, passes: 1, dpi: 250 }
+    });
+    for (const [machine, type] of [["M2", "FILL_VECTOR_ENGRAVING"], ["D1", "COLOR_FILL_ENGRAVE"]] as const) {
+      const built = buildXcs(design, { machine });
+      const entry = JSON.parse(built.json).device.data.value[0][1].displays.value[0][1];
+      expect(entry).toMatchObject({ processingType: type, isFill: true });
+      expect(Object.keys(entry.data)).toEqual([type]);
+      expect(entry.data[type].parameter.customize).toMatchObject({ power: 20, speed: 200, dpi: 250, density: 100 });
+      expect(validateXcs(built.json).valid).toBe(true);
+    }
+  });
+});
+
 describe("SVG import", () => {
   it("parses a rect from an SVG", () => {
     const design = svgToDesign(
