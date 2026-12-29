@@ -20,6 +20,8 @@ export interface OpParams {
   dpi?: number;
 }
 
+export type FillRule = "nonzero" | "evenodd";
+
 export interface ShapeBase {
   id: string;
   op: OpParams;
@@ -53,12 +55,16 @@ export interface LineShape extends ShapeBase {
 export interface PolyShape extends ShapeBase {
   kind: "polyline" | "polygon";
   points: Array<[number, number]>;
+  /** SVG fill rule. Defaults to nonzero. */
+  fillRule?: FillRule;
 }
 
 export interface PathShape extends ShapeBase {
   kind: "path";
   /** SVG path data. */
   d: string;
+  /** SVG fill rule. Defaults to nonzero. */
+  fillRule?: FillRule;
 }
 
 export interface TextShape extends ShapeBase {

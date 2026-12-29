@@ -7,6 +7,7 @@
  */
 import {
   type Design,
+  type FillRule,
   type Shape,
   type OpParams,
   shapeToPathD
@@ -40,7 +41,7 @@ export function designToSvg(design: Design): string {
     const isFill = shape.op.type === "engrave";
     const stroke = OP_STROKE[shape.op.type];
     const style = isFill
-      ? `fill="${stroke}" stroke="none"`
+      ? `fill="${stroke}" stroke="none"${"fillRule" in shape && shape.fillRule ? ` fill-rule="${shape.fillRule}"` : ""}`
       : `fill="none" stroke="${stroke}" stroke-width="0.1"`;
     parts.push(`<path d="${d}" ${style} ${opAttrs(shape.op)} data-shape-id="${shape.id}"/>`);
   }
@@ -110,9 +111,20 @@ export function svgToDesign(svg: string, options: SvgImportOptions = {}): Design
     return value;
   };
 
-  for (const m of source.matchAll(/<(rect|circle|ellipse|line|polyline|polygon|path)\b([^>]*)\/?>/g)) {
+  // fill-rule is inherited, so keep the value for each open <svg> or <g>.
+  const fillRules: Array<FillRule | undefined> = [undefined];
+  for (const m of source.matchAll(/<(\/?(?:svg|g)|rect|circle|ellipse|line|polyline|polygon|path)\b([^>]*)>/g)) {
     const kind = m[1]!;
+    if (kind.startsWith("/")) {
+      if (fillRules.length > 1) fillRules.pop();
+      continue;
+    }
     const a = attrsOf(m[2]!);
+    const fillRule = readFillRule(a) ?? fillRules.at(-1);
+    if (kind === "svg" || kind === "g") {
+      if (!m[2]!.endsWith("/")) fillRules.push(fillRule);
+      continue;
+    }
     switch (kind) {
       case "rect":
         shapes.push({
@@ -165,11 +177,12 @@ export function svgToDesign(svg: string, options: SvgImportOptions = {}): Design
           kind,
           id: nextId(),
           op,
-          points: parsePoints(a.points ?? "")
+          points: parsePoints(a.points ?? ""),
+          ...(fillRule ? { fillRule } : {})
         });
         break;
       case "path":
-        if (a.d) shapes.push({ kind: "path", id: nextId(), op, d: a.d });
+        if (a.d) shapes.push({ kind: "path", id: nextId(), op, d: a.d, ...(fillRule ? { fillRule } : {}) });
         break;
     }
   }
@@ -178,6 +191,13 @@ export function svgToDesign(svg: string, options: SvgImportOptions = {}): Design
     throw new Error("SVG has too many shapes (5000 limit).");
   }
   return { widthMm, heightMm, units: "mm", shapes, meta: { generator: "svgToDesign" } };
+}
+
+/** The element's own fill rule, or undefined to inherit. Inline style overrides the attribute. */
+function readFillRule(attributes: Record<string, string>): FillRule | undefined {
+  const styled = attributes.style?.match(/(?:^|;)\s*fill-rule\s*:\s*([a-z]+)/i)?.[1];
+  const value = (styled ?? attributes["fill-rule"])?.trim().toLowerCase();
+  return value === "evenodd" || value === "nonzero" ? value : undefined;
 }
 
 function parsePoints(s: string): Array<[number, number]> {
