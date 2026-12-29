@@ -31,7 +31,9 @@ export interface RectShape extends ShapeBase {
   y: number;
   width: number;
   height: number;
+  /** Corner radii. As in SVG, a missing radius takes the value of the other. */
   rx?: number;
+  ry?: number;
 }
 
 export interface EllipseShape extends ShapeBase {
@@ -104,11 +106,27 @@ const n = (v: number): string => {
   return Object.is(r, -0) ? "0" : String(r);
 };
 
+/** Effective corner radii, limited to half of each side; both are 0 for square corners. */
+export function rectCornerRadii(shape: RectShape): { rx: number; ry: number } {
+  const rx = Math.min(shape.rx ?? shape.ry ?? 0, shape.width / 2);
+  const ry = Math.min(shape.ry ?? shape.rx ?? 0, shape.height / 2);
+  return rx > 0 && ry > 0 ? { rx, ry } : { rx: 0, ry: 0 };
+}
+
 /** Convert any shape to an SVG path `d` string (used by both SVG and .xcs output). */
 export function shapeToPathD(shape: Shape): string {
   switch (shape.kind) {
     case "rect": {
       const { x, y, width: w, height: h } = shape;
+      const { rx, ry } = rectCornerRadii(shape);
+      if (rx) {
+        const arc = (endX: number, endY: number) => `A ${n(rx)} ${n(ry)} 0 0 1 ${n(endX)} ${n(endY)}`;
+        return (
+          `M ${n(x + rx)} ${n(y)} H ${n(x + w - rx)} ${arc(x + w, y + ry)} ` +
+          `V ${n(y + h - ry)} ${arc(x + w - rx, y + h)} ` +
+          `H ${n(x + rx)} ${arc(x, y + h - ry)} V ${n(y + ry)} ${arc(x + rx, y)} Z`
+        );
+      }
       return `M ${n(x)} ${n(y)} H ${n(x + w)} V ${n(y + h)} H ${n(x)} Z`;
     }
     case "ellipse": {

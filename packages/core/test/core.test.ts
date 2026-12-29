@@ -8,6 +8,7 @@ import {
   buildXcs,
   validateXcs,
   svgToDesign,
+  designToSvg,
   emptyDesign,
   defaultKeywordBackend
 } from "../src/index.js";
@@ -167,6 +168,28 @@ describe("SVG import", () => {
     const design = svgToDesign("<svg viewBox='0 0 10 10'><!-- <rect width='5' height='5'/> --><path d='M0 0 L5 5'/><path d='M0 0 L5 5 L10 0 Z'/></svg>");
     const { canvas } = JSON.parse(buildXcs(design).json);
     expect(canvas[0].displays.map((display: { isClosePath: boolean }) => display.isClosePath)).toEqual([false, true]);
+  });
+
+  it("keeps rounded rectangle corners", () => {
+    const design = svgToDesign(
+      '<svg><rect x="5" y="5" width="20" height="10" rx="3"/><rect width="20" height="10" ry="2"/>' +
+      '<rect width="20" height="10" rx="50"/><rect width="20" height="10" rx="0" ry="3"/><rect width="20" height="10"/></svg>'
+    );
+    const built = buildXcs(design);
+    const { canvas, device } = JSON.parse(built.json);
+    expect(canvas[0].displays[0]).toMatchObject({
+      type: "PATH", isClosePath: true, x: 5, y: 5, width: 20, height: 10,
+      dPath: "M 8 5 H 22 A 3 3 0 0 1 25 8 V 12 A 3 3 0 0 1 22 15 H 8 A 3 3 0 0 1 5 12 V 8 A 3 3 0 0 1 8 5 Z"
+    });
+    expect(canvas[0].displays[1].dPath).toContain("A 2 2 ");
+    // Each radius is limited to half of its side.
+    expect(canvas[0].displays[2].dPath).toContain("A 10 5 ");
+    const types = ["PATH", "PATH", "PATH", "RECT", "RECT"];
+    expect(canvas[0].displays.map((display: { type: string }) => display.type)).toEqual(types);
+    expect(device.data.value[0][1].displays.value.map(([, entry]: [string, { type: string }]) => entry.type)).toEqual(types);
+    expect(validateXcs(built.json).valid).toBe(true);
+    // SVG export goes through the same path data.
+    expect(designToSvg(design)).toContain("A 3 3 0 0 1 25 8");
   });
 
   it("calculates bounds for relative segments, curves, and arcs", () => {
