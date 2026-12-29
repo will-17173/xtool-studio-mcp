@@ -31,6 +31,34 @@ test("M2 SVG revisions use the observed Studio model code and 10W default", asyn
     assert.equal(document.extId, "JS002");
     assert.equal(document.device.power, 10);
 
+    const modulePath = join(dir, "module.xcs");
+    const withModule = (laserPowerW: number, path: string, machine = "M2", operation = "cut") => client.callTool({
+      name: "studio_convert_svg_file",
+      arguments: { svgPath, projectPath: path, machine, laserPowerW, operation, powerPct: 10, speedMmS: 20, passes: 1 }
+    });
+    const selected = await withModule(20, modulePath);
+    assert.ok(!selected.isError, JSON.stringify(selected));
+    assert.equal((selected.structuredContent as { laserPowerW: number }).laserPowerW, 20);
+    const laserOf = (project: any) => {
+      const { processingType, data } = project.device.data.value[0][1].displays.value[0][1];
+      return data[processingType].parameter.customize.laser;
+    };
+    const moduleProject = JSON.parse(await readFile(modulePath, "utf8"));
+    assert.equal(moduleProject.device.power, 20);
+    assert.equal(laserOf(moduleProject), "laser_blue_20W");
+    assert.equal(laserOf(document), undefined);
+    for (const operation of ["score", "engrave"]) {
+      const path = join(dir, `${operation}.xcs`);
+      assert.ok(!(await withModule(20, path, "M2", operation)).isError);
+      assert.equal(laserOf(JSON.parse(await readFile(path, "utf8"))), "laser_blue_20W");
+    }
+    // Modules whose Studio identifier is unknown are refused.
+    for (const [power, machine] of [[40, "M2"], [3, "M2"], [15, "M2"], [10, "D1 Pro"]] as const) {
+      const refused = await withModule(power, join(dir, "refused.xcs"), machine);
+      assert.equal(refused.isError, true);
+      assert.match(JSON.stringify(refused.content), /Cannot select a/);
+    }
+
     const entry = document.device.data.value[0][1].displays.value[0][1];
     const custom = entry.data.VECTOR_CUTTING;
     entry.processingType = "INK_PRINT";
