@@ -314,13 +314,14 @@ function buildDisplay(shape: Shape): Record<string, unknown> {
         type: "PATH",
         isClosePath: shape.kind === "polygon",
         points: [],
+        ...(shape.fillRule ? { fillRule: shape.fillRule } : {}),
         dPath: shapeToPathD(shape)
       };
     case "path": {
       const subpaths = shape.d.trim().split(/(?=[Mm])/);
       return {
         ...common, type: "PATH", isClosePath: subpaths.every(subpath => /[Zz]\s*$/.test(subpath)),
-        points: [], dPath: shape.d
+        points: [], ...(shape.fillRule ? { fillRule: shape.fillRule } : {}), dPath: shape.d
       };
     }
     case "text":

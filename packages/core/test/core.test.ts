@@ -8,6 +8,7 @@ import {
   buildXcs,
   validateXcs,
   svgToDesign,
+  designToSvg,
   emptyDesign,
   defaultKeywordBackend
 } from "../src/index.js";
@@ -177,6 +178,24 @@ describe("SVG import", () => {
       { x: 0, y: 0, width: 10, height: 7.5 },
       { x: 0, y: -5, width: 10, height: 5 }
     ]);
+  });
+
+  it("keeps fill rules from attributes, inline styles and groups", () => {
+    const d = "M0 0 H9 V9 H0 Z M3 3 H6 V6 H3 Z";
+    const design = svgToDesign(
+      `<svg><path d="${d}"/><path d="${d}" fill-rule="evenodd"/><path d="${d}" fill-rule="nonzero" style="fill:#000; fill-rule: evenodd"/>` +
+      `<g fill-rule="evenodd"><g/><path d="${d}"/><g><path d="${d}" fill-rule="nonzero"/><polygon points="0,0 9,0 9,9"/></g></g><path d="${d}"/></svg>`,
+      { defaultOp: { type: "engrave", power_pct: 20, speed_mm_s: 200, passes: 1 } }
+    );
+    const { canvas } = JSON.parse(buildXcs(design).json);
+    expect(canvas[0].displays.map((display: { fillRule?: string }) => display.fillRule))
+      .toEqual([undefined, "evenodd", "evenodd", "evenodd", "nonzero", "evenodd", undefined]);
+    // SVG export keeps the rule too.
+    const reimported = svgToDesign(designToSvg(design));
+    expect(reimported.shapes.map(shape => "fillRule" in shape ? shape.fillRule : undefined))
+      .toEqual([undefined, "evenodd", "evenodd", "evenodd", "nonzero", "evenodd", undefined]);
+    // An inherited rule on the root applies as well.
+    expect(svgToDesign(`<svg style="fill-rule:evenodd"><path d="${d}"/></svg>`).shapes[0]).toMatchObject({ fillRule: "evenodd" });
   });
 });
 
