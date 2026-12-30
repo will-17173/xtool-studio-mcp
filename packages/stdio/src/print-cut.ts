@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
+import { getMachine, resolveLaserModule } from "@xtool-mcp/core";
 import { strToU8, zipSync } from "fflate";
 import { loadDxf } from "./dxf.js";
 
@@ -28,8 +29,9 @@ export interface PrintCutMaterialPreset {
 export async function createM2PrintCutProject(
   projectPath: string, boards: PrintCutBoard[],
   powerPct: number, speedMmS: number, passes: number,
-  materialPreset?: PrintCutMaterialPreset, measuredMaterialHeightMm?: number
+  materialPreset?: PrintCutMaterialPreset, measuredMaterialHeightMm?: number, requestedLaserPowerW?: number
 ) {
+  const { laserPowerW, laserName = "laser_blue_10W" } = resolveLaserModule(getMachine("M2"), requestedLaserPowerW);
   const archive: Record<string, Uint8Array> = { ".format": strToU8("v2") };
   const add = (path: string, value: unknown) => { archive[path] = strToU8(JSON.stringify(value)); };
   const projectId = randomUUID();
@@ -158,12 +160,12 @@ export async function createM2PrintCutProject(
       brightness: 100, dpi: 1200, processHead: "PRINTER"
     } },
     [cutProfile]: { id: cutProfile, processingType: "VECTOR_CUTTING", values: {
-      power: powerPct, speed: speedMmS, repeat: passes, laser: "laser_blue_10W", processHead: "LASER",
+      power: powerPct, speed: speedMmS, repeat: passes, laser: laserName, processHead: "LASER",
       cuttingDrop: false, enableBreakPoint: false, enableKerf: false, enableOverCut: false
     } }
   } });
   add(`devices/device-${deviceId}.json`, {
-    id: deviceId, deviceCode: "JS002", extId: "JS002", extName: "M2", power: [10], processing
+    id: deviceId, deviceCode: "JS002", extId: "JS002", extName: "M2", power: [laserPowerW], processing
   });
   add("vectors/svg/index.json", {
     bucketType: "svg", version: "1.0", entryCount: Object.keys(vectors).length, entries: vectorIndex
@@ -178,7 +180,7 @@ export async function createM2PrintCutProject(
     modules: { canvases: canvasIds, devices: [deviceId] }, customProjectData: { projectTraceID: projectId }
   });
   await writeFile(projectPath, zipSync(archive, { level: 3 }), { flag: "wx" });
-  return { projectPath, machine: "M2", laserPowerW: 10, mode: printCutMode, modeName: "Print then Cut",
+  return { projectPath, machine: "M2", laserPowerW, mode: printCutMode, modeName: "Print then Cut",
     materialPresetId: materialPreset?.id ?? null, materialHeightMm: measuredMaterialHeightMm ?? null,
     canvases: summary };
 }

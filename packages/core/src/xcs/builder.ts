@@ -413,6 +413,24 @@ export interface BuiltXcs {
   warnings: string[];
 }
 
+/**
+ * Resolve a requested module wattage to the name Studio uses for it. Studio takes the module from
+ * each shape's `laser`, not from device.power, so refuse a module whose name isn't known.
+ * `laserName` is undefined for the default module.
+ */
+export function resolveLaserModule(machine: Machine | undefined, requestedW?: number): { laserPowerW: number; laserName?: string } {
+  const defaultPowerW = machine?.default_laser_power_w ?? machine?.laser_power_w.at(-1) ?? 0;
+  const laserPowerW = requestedW ?? defaultPowerW;
+  if (laserPowerW === defaultPowerW) return { laserPowerW };
+  const laserName = machine?.studio_laser_names?.[laserPowerW];
+  if (!laserName) {
+    const supported = [...new Set([defaultPowerW, ...Object.keys(machine?.studio_laser_names ?? {}).map(Number)])];
+    throw new Error(`Cannot select a ${laserPowerW}W laser module for ${machine?.name ?? "an unspecified machine"}. ` +
+      `Supported: ${supported.join(", ")}W. Omit laserPowerW and choose the module in Studio.`);
+  }
+  return { laserPowerW, laserName };
+}
+
 export function buildXcs(design: Design, options: BuildXcsOptions = {}): BuiltXcs {
   const warnings: string[] = [];
   const machine =
@@ -432,16 +450,7 @@ export function buildXcs(design: Design, options: BuildXcsOptions = {}): BuiltXc
     );
   }
 
-  const defaultPowerW = machine?.default_laser_power_w ?? machine?.laser_power_w.at(-1) ?? 0;
-  const laserPowerW = options.laserPowerW ?? defaultPowerW;
-  // Studio takes the module from each shape's `laser`, not from device.power, so refuse
-  // a non-default module whose identifier isn't known.
-  const laserName = laserPowerW === defaultPowerW ? undefined : machine?.studio_laser_names?.[laserPowerW];
-  if (laserPowerW !== defaultPowerW && !laserName) {
-    const supported = [...new Set([defaultPowerW, ...Object.keys(machine?.studio_laser_names ?? {}).map(Number)])];
-    throw new Error(`Cannot select a ${laserPowerW}W laser module for ${machine?.name ?? "an unspecified machine"}. ` +
-      `Supported: ${supported.join(", ")}W. Omit laserPowerW and choose the module in Studio.`);
-  }
+  const { laserPowerW, laserName } = resolveLaserModule(machine, options.laserPowerW);
 
   const canvasId = uuid();
   const now = Date.now();

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { strToU8, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { createM2PrintCutProject } from "../src/print-cut.js";
 import { registerProjectTools } from "../src/projects.js";
 import { updateXsSettings } from "../src/xs.js";
 
@@ -106,6 +107,46 @@ test("XS revisions reject stale processing bindings with no matching shape", asy
     }));
     await assert.rejects(updateXsSettings(projectPath, outputPath, "canvas", ["missing"], { speed: 5 }), /Unknown shape/);
   } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("print-and-cut projects use the selected M2 laser module", {
+  skip: process.platform === "win32" && "The stand-in for the DXF converter is a shell script."
+}, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "studio-print-cut-test-"));
+  const previousPython = process.env.XTOOL_DXF_PYTHON;
+  try {
+    // Return one contour, so the test doesn't need Python with ezdxf.
+    const converter = join(dir, "converter.sh");
+    const contours = [{ closed: true, points: [[1, -1], [9, -1], [9, -9], [1, -9]] }];
+    await writeFile(converter, `#!/bin/sh\necho '${JSON.stringify({ unitCode: 4, contours })}'\n`);
+    await chmod(converter, 0o755);
+    process.env.XTOOL_DXF_PYTHON = converter;
+    // Only the PNG signature and size are read.
+    const png = Buffer.alloc(33);
+    Buffer.from("89504e470d0a1a0a", "hex").copy(png);
+    png.write("IHDR", 12);
+    png.writeUInt32BE(100, 16);
+    png.writeUInt32BE(100, 20);
+    await writeFile(join(dir, "board.png"), png);
+
+    const create = async (name: string, laserPowerW?: number) => {
+      const projectPath = join(dir, `${name}.xs`);
+      const created = await createM2PrintCutProject(projectPath, [{
+        name: "Board", pngPath: join(dir, "board.png"), dxfPath: join(dir, "board.dxf"),
+        widthMm: 10, heightMm: 10, dxfTopLeftXMm: 0, dxfTopLeftYMm: 0
+      }], 80, 12, 1, undefined, undefined, laserPowerW);
+      const files = unzipSync(await readFile(projectPath));
+      const json = (path: string) => JSON.parse(strFromU8(files[path]!));
+      return [created.laserPowerW, json("devices/device-JS002-1.json").power, json("profiles.json").profiles["profile:laser-cut"].values.laser];
+    };
+    assert.deepEqual(await create("default"), [10, [10], "laser_blue_10W"]);
+    assert.deepEqual(await create("selected", 20), [20, [20], "laser_blue_20W"]);
+    await assert.rejects(create("refused", 40), /Cannot select a 40W laser module/);
+  } finally {
+    if (previousPython === undefined) delete process.env.XTOOL_DXF_PYTHON;
+    else process.env.XTOOL_DXF_PYTHON = previousPython;
     await rm(dir, { recursive: true, force: true });
   }
 });

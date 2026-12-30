@@ -62,7 +62,7 @@ const xcsLaserOperations = new Set([
 
 export function registerProjectTools(server: McpServer): void {
   server.registerTool("studio_create_m2_print_cut_project", {
-    description: "Create a local XS v2 project for the M2 10W blue laser in Studio's Print then Cut mode (FREE_COMBINATION). Each board has a full-board PNG for the CMYK inkjet module and one aligned group of DXF contours for laser cutting. Centers each board within the right-hand 300 x 284 mm inkjet area, clear of the upper-left keep-out. The DXF top-left coordinates are in millimeters with Y up. Saves the project without starting processing.",
+    description: "Create a local XS v2 project for the M2 blue laser in Studio's Print then Cut mode (FREE_COMBINATION). Each board has a full-board PNG for the CMYK inkjet module and one aligned group of DXF contours for laser cutting. Centers each board within the right-hand 300 x 284 mm inkjet area, clear of the upper-left keep-out. The DXF top-left coordinates are in millimeters with Y up. Saves the project without starting processing.",
     inputSchema: {
       projectPath: localPath(".xs"),
       boards: z.array(z.object({
@@ -83,15 +83,16 @@ export function registerProjectTools(server: McpServer): void {
         .describe("Height above the machine base measured by the device. Omit until measured."),
       materialThicknessMm: z.number().positive().finite().optional()
         .describe("Deprecated. Accepted for compatibility and ignored."),
+      laserPowerW,
       powerPct: z.number().min(1).max(100),
       speedMmS: z.number().positive().finite(),
       passes: z.number().int().min(1).max(50)
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
-  }, async ({ projectPath, boards, powerPct, speedMmS, passes, materialPreset, measuredMaterialHeightMm }) => {
+  }, async ({ projectPath, boards, powerPct, speedMmS, passes, laserPowerW, materialPreset, measuredMaterialHeightMm }) => {
     try {
       return result(await createM2PrintCutProject(
-        projectPath, boards, powerPct, speedMmS, passes, materialPreset, measuredMaterialHeightMm
+        projectPath, boards, powerPct, speedMmS, passes, materialPreset, measuredMaterialHeightMm, laserPowerW
       ));
     } catch (error) {
       return failure(error);
