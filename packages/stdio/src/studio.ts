@@ -95,7 +95,7 @@ export function registerStudioTools(server: McpServer): void {
   };
   const readOnly = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
   server.registerTool("studio_device_status", {
-    description: "Read the device connection indicator in open Studio project editors via desktop accessibility.",
+    description: "Read the device connection indicator in open Studio project editors via desktop accessibility. To read an M2 itself, without Studio, use m2_status.",
     annotations: readOnly
   }, () => readEditors(false));
   server.registerTool("studio_list_editors", {

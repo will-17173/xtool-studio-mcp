@@ -18,7 +18,7 @@
     "stdio"
   ],
   "scripts": {
-    "test": "tsx --test test/projects.test.ts",
+    "test": "tsx --test",
     "build": "tsup",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit"
@@ -27,10 +27,12 @@
     "@modelcontextprotocol/sdk": "^1.12.0",
     "@xtool-mcp/core": "workspace:*",
     "fflate": "^0.8.3",
+    "ws": "^8.18.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/ws": "^8.18.2",
     "tsup": "^8.3.5",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
