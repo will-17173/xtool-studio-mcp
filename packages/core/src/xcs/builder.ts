@@ -38,6 +38,8 @@ export interface BuildXcsOptions {
   extName?: string;
   /** "blue" = diode, "red" = fiber/MOPA. Defaults from the machine category. */
   lightSource?: "blue" | "red";
+  /** Installed laser module wattage. Defaults to the machine's default module; others need a known Studio laser name. */
+  laserPowerW?: number;
   /** Material thickness in mm (used by Studio for autofocus). */
   materialThicknessMm?: number;
   /** Override the app version string written to the file. */
@@ -47,7 +49,8 @@ export interface BuildXcsOptions {
 type ProcessingType =
   | "VECTOR_CUTTING"
   | "VECTOR_ENGRAVING"
-  | "COLOR_FILL_ENGRAVE";
+  | "COLOR_FILL_ENGRAVE"
+  | "FILL_VECTOR_ENGRAVING";
 
 function uuid(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -64,14 +67,14 @@ function lightSourceFor(category: LaserCategory | undefined): "blue" | "red" {
   return "blue";
 }
 
-function processingTypeFor(op: OpParams): ProcessingType {
+function processingTypeFor(op: OpParams, machine?: Machine): ProcessingType {
   switch (op.type) {
     case "cut":
       return "VECTOR_CUTTING";
     case "score":
       return "VECTOR_ENGRAVING";
     case "engrave":
-      return "COLOR_FILL_ENGRAVE";
+      return machine?.engrave_processing_type ?? "COLOR_FILL_ENGRAVE";
   }
 }
 
@@ -346,8 +349,8 @@ function clampNum(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
 }
 
-function buildProcessingEntry(shape: Shape, lightSource: "blue" | "red"): Record<string, unknown> {
-  const pt = processingTypeFor(shape.op);
+function buildProcessingEntry(shape: Shape, lightSource: "blue" | "red", machine?: Machine, laserName?: string): Record<string, unknown> {
+  const pt = processingTypeFor(shape.op, machine);
   const isFill = shape.op.type === "engrave";
   // Clamp to physically valid ranges so a stray parameter can't emit an unsafe/invalid job.
   const customize: Record<string, unknown> = {
@@ -355,10 +358,11 @@ function buildProcessingEntry(shape: Shape, lightSource: "blue" | "red"): Record
     speed: Math.max(0.1, Number.isFinite(shape.op.speed_mm_s) ? shape.op.speed_mm_s : 100),
     repeat: clampNum(Math.round(shape.op.passes), 1, 50),
     processingLightSource: lightSource,
+    ...(laserName ? { laser: laserName } : {}),
     pulseWidth: 200,
     mopaFrequency: 65
   };
-  if (pt === "COLOR_FILL_ENGRAVE") {
+  if (isFill) {
     customize.density = 100;
     customize.dpi = clampNum(Math.round(shape.op.dpi ?? 300), 10, 4000);
     customize.dotDuration = 100;
@@ -404,7 +408,27 @@ export interface BuiltXcs {
   json: string;
   extId: string;
   extName: string;
+  /** Laser module wattage written to the file. */
+  laserPowerW: number;
   warnings: string[];
+}
+
+/**
+ * Resolve a requested module wattage to the name Studio uses for it. Studio takes the module from
+ * each shape's `laser`, not from device.power, so refuse a module whose name isn't known.
+ * `laserName` is undefined for the default module.
+ */
+export function resolveLaserModule(machine: Machine | undefined, requestedW?: number): { laserPowerW: number; laserName?: string } {
+  const defaultPowerW = machine?.default_laser_power_w ?? machine?.laser_power_w.at(-1) ?? 0;
+  const laserPowerW = requestedW ?? defaultPowerW;
+  if (laserPowerW === defaultPowerW) return { laserPowerW };
+  const laserName = machine?.studio_laser_names?.[laserPowerW];
+  if (!laserName) {
+    const supported = [...new Set([defaultPowerW, ...Object.keys(machine?.studio_laser_names ?? {}).map(Number)])];
+    throw new Error(`Cannot select a ${laserPowerW}W laser module for ${machine?.name ?? "an unspecified machine"}. ` +
+      `Supported: ${supported.join(", ")}W. Omit laserPowerW and choose the module in Studio.`);
+  }
+  return { laserPowerW, laserName };
 }
 
 export function buildXcs(design: Design, options: BuildXcsOptions = {}): BuiltXcs {
@@ -426,13 +450,15 @@ export function buildXcs(design: Design, options: BuildXcsOptions = {}): BuiltXc
     );
   }
 
+  const { laserPowerW, laserName } = resolveLaserModule(machine, options.laserPowerW);
+
   const canvasId = uuid();
   const now = Date.now();
 
   const displays = design.shapes.map(buildDisplay);
   const processingPairs = design.shapes.map((shape) => [
     shape.id,
-    buildProcessingEntry(shape, lightSource)
+    buildProcessingEntry(shape, lightSource, machine, laserName)
   ]);
 
   const doc: Record<string, unknown> = {
@@ -456,7 +482,7 @@ export function buildXcs(design: Design, options: BuildXcsOptions = {}): BuiltXc
       id: extId,
       extId,
       extName,
-      power: machine?.default_laser_power_w ?? machine?.laser_power_w.at(-1) ?? 0,
+      power: laserPowerW,
       materialList: [],
       data: {
         dataType: "Map",
@@ -483,7 +509,7 @@ export function buildXcs(design: Design, options: BuildXcsOptions = {}): BuiltXc
     }
   };
 
-  return { doc, json: JSON.stringify(doc, null, 2), extId, extName, warnings };
+  return { doc, json: JSON.stringify(doc, null, 2), extId, extName, laserPowerW, warnings };
 }
 
 function deriveExtId(machine: Machine | undefined): string {

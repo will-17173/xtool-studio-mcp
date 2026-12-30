@@ -228,6 +228,8 @@
     "category": "hybrid",
     "laser_power_w": [10, 20, 40, 3],
     "default_laser_power_w": 10,
+    "engrave_processing_type": "FILL_VECTOR_ENGRAVING",
+    "studio_laser_names": { "20": "laser_blue_20W" },
     "work_area_mm": { "width": 426, "height": 320 },
     "max_pass_through_thickness_mm": null,
     "supported_software": ["Studio"],

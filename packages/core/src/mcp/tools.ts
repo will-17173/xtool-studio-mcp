@@ -216,6 +216,8 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         speed_mm_s: z.number().optional(),
         passes: z.number().int().optional(),
         dpi: z.number().int().optional(),
+        laserPowerW: z.number().positive().optional()
+          .describe("Installed laser module wattage. Only 20 on M2 is supported besides each machine's default."),
         materialThicknessMm: z.number().optional()
       }
     },
@@ -232,6 +234,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         if (design.shapes.length === 0) return asError("No shapes found in the SVG.");
         const built = buildXcs(design, {
           machine: args.machine,
+          ...(args.laserPowerW != null ? { laserPowerW: args.laserPowerW } : {}),
           ...(args.materialThicknessMm != null ? { materialThicknessMm: args.materialThicknessMm } : {})
         });
         return asText(

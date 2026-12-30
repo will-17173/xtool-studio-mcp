@@ -12,6 +12,9 @@ const localPath = (...extensions: string[]) =>
     message: `Provide an absolute path ending in ${extensions.join(" or ")}.`
   });
 
+const laserPowerW = z.number().positive().optional()
+  .describe("Installed laser module wattage. Only 20 on M2 is supported besides each machine's default (10 on M2).");
+
 function result(data: Record<string, unknown>) {
   return { structuredContent: data, content: [{ type: "text" as const, text: JSON.stringify(data) }] };
 }
@@ -59,7 +62,7 @@ const xcsLaserOperations = new Set([
 
 export function registerProjectTools(server: McpServer): void {
   server.registerTool("studio_create_m2_print_cut_project", {
-    description: "Create a local XS v2 project for the M2 10W blue laser in Studio's Print then Cut mode (FREE_COMBINATION). Each board has a full-board PNG for the CMYK inkjet module and one aligned group of DXF contours for laser cutting. Centers each board within the right-hand 300 x 284 mm inkjet area, clear of the upper-left keep-out. The DXF top-left coordinates are in millimeters with Y up. Saves the project without starting processing.",
+    description: "Create a local XS v2 project for the M2 blue laser in Studio's Print then Cut mode (FREE_COMBINATION). Each board has a full-board PNG for the CMYK inkjet module and one aligned group of DXF contours for laser cutting. Centers each board within the right-hand 300 x 284 mm inkjet area, clear of the upper-left keep-out. The DXF top-left coordinates are in millimeters with Y up. Saves the project without starting processing.",
     inputSchema: {
       projectPath: localPath(".xs"),
       boards: z.array(z.object({
@@ -80,15 +83,16 @@ export function registerProjectTools(server: McpServer): void {
         .describe("Height above the machine base measured by the device. Omit until measured."),
       materialThicknessMm: z.number().positive().finite().optional()
         .describe("Deprecated. Accepted for compatibility and ignored."),
+      laserPowerW,
       powerPct: z.number().min(1).max(100),
       speedMmS: z.number().positive().finite(),
       passes: z.number().int().min(1).max(50)
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
-  }, async ({ projectPath, boards, powerPct, speedMmS, passes, materialPreset, measuredMaterialHeightMm }) => {
+  }, async ({ projectPath, boards, powerPct, speedMmS, passes, laserPowerW, materialPreset, measuredMaterialHeightMm }) => {
     try {
       return result(await createM2PrintCutProject(
-        projectPath, boards, powerPct, speedMmS, passes, materialPreset, measuredMaterialHeightMm
+        projectPath, boards, powerPct, speedMmS, passes, materialPreset, measuredMaterialHeightMm, laserPowerW
       ));
     } catch (error) {
       return failure(error);
@@ -103,6 +107,7 @@ export function registerProjectTools(server: McpServer): void {
       sourceUnits: dxfUnits.default("auto"),
       curveToleranceMm: z.number().min(0.001).max(0.25).default(0.02),
       machine: z.string().min(1),
+      laserPowerW,
       operation: z.enum(["cut", "score", "engrave"]),
       powerPct: z.number().min(0).max(100),
       speedMmS: z.number().min(0.1),
@@ -110,19 +115,19 @@ export function registerProjectTools(server: McpServer): void {
       materialThicknessMm: z.number().positive().optional()
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
-  }, async ({ dxfPath, projectPath, sourceUnits, curveToleranceMm, machine, operation, powerPct, speedMmS, passes, materialThicknessMm }) => {
+  }, async ({ dxfPath, projectPath, sourceUnits, curveToleranceMm, machine, operation, powerPct, speedMmS, passes, laserPowerW, materialThicknessMm }) => {
     try {
       const model = getMachine(machine);
       if (!model) throw new Error(`Unknown machine: ${machine}. Use list_machines for supported models.`);
       const { design, unitCode } = await loadDxf(dxfPath, sourceUnits, curveToleranceMm, {
         type: operation, power_pct: powerPct, speed_mm_s: speedMmS, passes
       });
-      const project = buildXcs(design, { machine: model, materialThicknessMm });
+      const project = buildXcs(design, { machine: model, laserPowerW, materialThicknessMm });
       const validation = validateXcs(project.json);
       if (!validation.valid) throw new Error(validation.errors.join(" "));
       await writeFile(projectPath, project.json, { encoding: "utf8", flag: "wx" });
       return result({
-        projectPath, machine: project.extName, unitCode, curveToleranceMm,
+        projectPath, machine: project.extName, laserPowerW: project.laserPowerW, unitCode, curveToleranceMm,
         widthMm: design.widthMm, heightMm: design.heightMm, contourCount: design.shapes.length,
         warnings: project.warnings, validation
       });
@@ -288,6 +293,7 @@ export function registerProjectTools(server: McpServer): void {
       svgPath: localPath(".svg"),
       projectPath: localPath(".xcs"),
       machine: z.string().min(1),
+      laserPowerW,
       operation: z.enum(["cut", "score", "engrave"]),
       powerPct: z.number().min(0).max(100),
       speedMmS: z.number().positive(),
@@ -295,7 +301,7 @@ export function registerProjectTools(server: McpServer): void {
       materialThicknessMm: z.number().positive().optional()
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
-  }, async ({ svgPath, projectPath, machine, operation, powerPct, speedMmS, passes, materialThicknessMm }) => {
+  }, async ({ svgPath, projectPath, machine, operation, powerPct, speedMmS, passes, laserPowerW, materialThicknessMm }) => {
     try {
       const model = getMachine(machine);
       if (!model) throw new Error(`Unknown machine: ${machine}. Use list_machines for supported models.`);
@@ -304,11 +310,11 @@ export function registerProjectTools(server: McpServer): void {
         defaultOp: { type: operation, power_pct: powerPct, speed_mm_s: speedMmS, passes }
       });
       if (!design.shapes.length) throw new Error("No supported vector shapes found in the SVG.");
-      const project = buildXcs(design, { machine: model, materialThicknessMm });
+      const project = buildXcs(design, { machine: model, laserPowerW, materialThicknessMm });
       const validation = validateXcs(project.json);
       if (!validation.valid) throw new Error(validation.errors.join(" "));
       await writeFile(projectPath, project.json, { encoding: "utf8", flag: "wx" });
-      return result({ projectPath, machine: project.extName, shapeCount: design.shapes.length, warnings: project.warnings, validation });
+      return result({ projectPath, machine: project.extName, laserPowerW: project.laserPowerW, shapeCount: design.shapes.length, warnings: project.warnings, validation });
     } catch (error) {
       return failure(error);
     }
